@@ -1,0 +1,832 @@
+<!doctype html>
+<html lang="vi" class="h-full">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Chúa Tể Sút Phạt - Neon</title>
+    <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+    <!-- Đổi font chữ: Dùng Montserrat cho Tiêu đề để hỗ trợ tiếng Việt cực tốt, rõ ràng mà vẫn hầm hố -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Orbitron:wght@400;700;900&family=Montserrat:wght@900&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --neon-cyan: #00f2fe;
+            --neon-blue: #4facfe;
+            --neon-green: #39ff14;
+            --neon-red: #ff3333;
+            --neon-yellow: #fce803;
+            --glass-bg: rgba(10, 15, 25, 0.85);
+            --glass-border: rgba(0, 242, 254, 0.3);
+        }
+
+        body { 
+            margin: 0; font-family: 'Inter', sans-serif; 
+            background: #030508; color: #fff; overflow-x: hidden; min-height: 100vh;
+            touch-action: pan-y;
+        }
+
+        .bg-grid {
+            position: fixed; inset: 0; z-index: 0; pointer-events: none;
+            background-size: 40px 40px;
+            background-image: 
+                linear-gradient(to right, rgba(0, 242, 254, 0.03) 1px, transparent 1px), 
+                linear-gradient(to bottom, rgba(0, 242, 254, 0.03) 1px, transparent 1px);
+        }
+
+        .app-wrap {
+            display: flex; flex-direction: column; align-items: center; 
+            position: relative; z-index: 10; padding: 10px; width: 100%; max-width: 860px; margin: 0 auto;
+        }
+
+        /* --- UI CARDS --- */
+        .glass-card { 
+            background: var(--glass-bg); backdrop-filter: blur(12px); 
+            border: 1px solid var(--glass-border); border-radius: 16px;
+            box-shadow: 0 0 30px rgba(0,0,0,0.8), inset 0 0 20px rgba(0, 242, 254, 0.05);
+            width: 100%; margin-bottom: 20px; padding: 15px; position: relative;
+        }
+
+        .orb-font { font-family: 'Orbitron', sans-serif; }
+        .title-font { font-family: 'Montserrat', sans-serif; letter-spacing: 2px; text-transform: uppercase; }
+        
+        /* Hiệu ứng Neon mượt mà, dễ nhìn, không bị lỗi offset đau mắt */
+        .neon-text-glow { 
+            text-shadow: 0 0 10px var(--neon-cyan), 0 0 20px var(--neon-cyan), 0 0 40px rgba(0, 242, 254, 0.5); 
+        }
+
+        /* --- QUIZ SECTION --- */
+        .opt { 
+            background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.1); 
+            border-radius: 8px; padding: 14px 18px; color: #ccc; cursor: pointer; 
+            font-size: 16px; text-align: left; transition: all 0.2s; width: 100%;
+        }
+        .opt:hover:not(:disabled) { 
+            background: rgba(0,242,254,0.15); border-color: var(--neon-cyan); color: #fff; transform: translateX(4px);
+        }
+        .opt.correct { background: rgba(57, 255, 20, 0.2)!important; border-color: var(--neon-green)!important; color: var(--neon-green); font-weight: bold;}
+        .opt.wrong { background: rgba(255, 51, 51, 0.2)!important; border-color: var(--neon-red)!important; color: var(--neon-red); }
+
+        /* --- GAME CANVAS --- */
+        #game-container { padding: 0; overflow: hidden; border: 4px solid #111; box-shadow: 0 0 30px rgba(0, 242, 254, 0.3); border-radius: 20px;}
+        canvas { 
+            display: block; width: 100%; background: radial-gradient(circle at bottom, #06241a 0%, #010804 100%); 
+            cursor: crosshair; 
+            touch-action: none;
+        }
+        
+        .hud { position: absolute; top: 15px; left: 15px; right: 15px; display: flex; justify-content: space-between; pointer-events: none; }
+        .hud-item { background: rgba(0,0,0,0.7); border: 1px solid var(--neon-cyan); padding: 8px 12px; border-radius: 8px; box-shadow: 0 0 10px rgba(0,242,254,0.2); font-size: 0.9rem;}
+        
+        .btn-main { background: var(--neon-cyan); color: #000; border: none; padding: 12px 24px; font-weight: bold; border-radius: 8px; cursor: pointer; transition: all 0.2s; font-family: 'Orbitron', sans-serif;}
+        .btn-main:hover { box-shadow: 0 0 20px var(--neon-cyan); transform: scale(1.05); }
+
+        .ammo-alert { animation: pulseAlert 1s infinite alternate; }
+        @keyframes pulseAlert { from { text-shadow: 0 0 5px var(--neon-red); color: #fff; } to { text-shadow: 0 0 20px var(--neon-red); color: var(--neon-red); } }
+
+        /* --- OVERLAYS --- */
+        #game-over-overlay, #settings-overlay {
+            position: absolute; inset: 0; background: rgba(0,0,0,0.85); z-index: 50;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            backdrop-filter: blur(5px); display: none; padding: 20px;
+        }
+        .show-overlay { display: flex !important; }
+
+        /* --- CÀI ĐẶT UI --- */
+        #settings-overlay { z-index: 100; position: fixed; }
+        .settings-content { width: 100%; max-width: 800px; height: 90vh; display: flex; flex-direction: column; padding: 20px; }
+        
+        .custom-input { width: 100%; background: rgba(0,0,0,0.6); color: #fff; border: 1px solid #4facfe; border-radius: 6px; padding: 10px; font-size: 14px; outline: none; transition: 0.2s; }
+        .custom-input:focus { box-shadow: 0 0 10px rgba(0,242,254,0.4); border-color: var(--neon-cyan); }
+        .input-correct { border-color: var(--neon-green); }
+        .input-correct:focus { box-shadow: 0 0 10px rgba(57,255,20,0.4); border-color: var(--neon-green); }
+        .input-wrong { border-color: #771111; }
+        .input-wrong:focus { box-shadow: 0 0 10px rgba(255,51,51,0.4); border-color: var(--neon-red); }
+
+        #q-list-container::-webkit-scrollbar { width: 8px; }
+        #q-list-container::-webkit-scrollbar-track { background: rgba(0,0,0,0.3); border-radius: 4px; }
+        #q-list-container::-webkit-scrollbar-thumb { background: var(--neon-cyan); border-radius: 4px; }
+
+        /* Start Screen Styling */
+        #start-screen {
+            background: radial-gradient(circle at center, #0a192f 0%, #020617 100%);
+        }
+        .bouncing-ball {
+            animation: bounce 2s infinite ease-in-out;
+        }
+        @keyframes bounce {
+            0%, 100% { transform: translateY(0) rotate(0deg); }
+            50% { transform: translateY(-20px) rotate(15deg); }
+        }
+    </style>
+</head>
+<body>
+    <div class="bg-grid"></div>
+    
+    <!-- MÀN HÌNH MỞ ĐẦU -->
+    <div id="start-screen" class="fixed inset-0 z-50 flex flex-col items-center justify-center">
+        <svg viewBox="0 0 100 100" width="120" height="120" class="mb-6 bouncing-ball drop-shadow-[0_0_20px_rgba(0,242,254,0.6)]">
+            <circle cx="50" cy="50" r="48" fill="rgba(0,242,254,0.1)" stroke="#00f2fe" stroke-width="4"/>
+            <path d="M50 20 L65 30 L60 45 L40 45 L35 30 Z" fill="rgba(0,242,254,0.8)"/>
+            <path d="M20 50 L35 40 L40 55 L30 70 L15 65 Z" fill="rgba(0,242,254,0.4)"/>
+            <path d="M80 50 L65 40 L60 55 L70 70 L85 65 Z" fill="rgba(0,242,254,0.4)"/>
+            <path d="M50 85 L35 75 L45 60 L55 60 L65 75 Z" fill="rgba(0,242,254,0.6)"/>
+            <path d="M50 20 L50 2 M65 30 L85 20 M60 45 L65 40 M40 45 L35 40 M30 70 L15 85 M70 70 L85 85 M50 85 L50 98" stroke="#00f2fe" stroke-width="3" stroke-linecap="round"/>
+        </svg>
+
+        <h1 class="title-font neon-text-glow text-4xl md:text-5xl font-black text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-blue-600 mb-3 text-center px-4">
+            CHÚA TỂ SÚT PHẠT
+        </h1>
+        <p class="text-cyan-100 mb-8 text-base md:text-lg text-center px-6 max-w-md font-semibold bg-black/30 p-3 rounded-lg border border-cyan-800/50">
+            Trắc nghiệm kiến thức để lấy bóng. Sút tung nóc lưới để làm <strong>Hảo Hán!</strong> ⚽💥
+        </p>
+        
+        <button onclick="startGame()" class="w-[85%] max-w-[380px] py-4 mb-4 rounded-xl text-black font-black text-xl bg-gradient-to-r from-cyan-400 to-green-400 hover:from-green-400 hover:to-cyan-400 hover:scale-[1.05] transition-all flex justify-center items-center shadow-[0_0_20px_rgba(57,255,20,0.5)] orb-font">
+            🔥 BẮT ĐẦU QUẨY
+        </button>
+        
+        <button onclick="openSettings()" class="w-[85%] max-w-[380px] py-3 rounded-xl text-gray-400 font-semibold text-sm bg-[#111] border border-cyan-900 hover:bg-cyan-900/30 hover:text-cyan-300 transition-all flex justify-center items-center gap-2">
+            <span>⚙️</span> TUỲ CHỈNH ĐỀ THI
+        </button>
+    </div>
+
+    <!-- KHU VỰC GAME -->
+    <div class="app-wrap" style="display: none;">
+        <!-- Chữ rõ ràng hơn, glow mượt hơn -->
+        <h1 class="title-font neon-text-glow text-4xl md:text-5xl font-black mb-4 text-center mt-6" style="color:var(--neon-cyan);">PENALTY CHÚA</h1>
+        
+        <div class="glass-card" id="quiz-section">
+            <div class="flex justify-between items-center mb-4 border-b border-cyan-900 pb-2">
+                <span class="orb-font text-xs text-cyan-400 tracking-widest" id="q-counter">CÂU HỎI: 0/50</span>
+                <span class="orb-font text-xs text-green-400 animate-pulse" id="quiz-status">ĐANG CHỜ MẠT HẠ CHỈ THỊ...</span>
+            </div>
+            <div id="question" class="text-lg md:text-xl font-bold mb-4 text-white min-h-[60px] leading-relaxed"></div>
+            <div id="options" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+        </div>
+
+        <div class="glass-card" id="game-container" style="max-width: 860px; margin: 0 auto;">
+            <div class="hud orb-font">
+                <div class="hud-item text-cyan-400">BÓNG: <span id="ammo-val" class="font-bold text-lg md:text-xl text-white">0</span></div>
+                <!-- Cập nhật mốc thắng lên 15 -->
+                <div class="hud-item text-green-400">BÀN: <span id="score-val" class="font-bold text-lg md:text-xl text-white">0</span>/15</div>
+            </div>
+            
+            <div id="game-over-overlay">
+                <h2 id="result-title" class="title-font text-4xl md:text-5xl font-black mb-2 text-center">VICTORY</h2>
+                <p id="result-desc" class="font-mono text-gray-300 mb-6 text-center max-w-sm text-lg"></p>
+                <div class="bg-black/60 p-4 rounded-lg border border-cyan-700 mb-6 font-mono text-sm w-64 shadow-[0_0_15px_rgba(0,242,254,0.2)]">
+                    <div class="flex justify-between mb-3 border-b border-gray-700 pb-2"><span>BÀN THẮNG:</span><span id="final-score" class="text-green-400 font-bold text-lg">0</span></div>
+                    <div class="flex justify-between"><span>SỐ CÂU ĐÀ LÀM:</span><span id="final-queries" class="text-cyan-400 font-bold">0</span></div>
+                </div>
+                <button class="btn-main text-lg w-64" onclick="initGame()">CHƠI LẠI TỪ ĐẦU</button>
+            </div>
+
+            <canvas id="footballCanvas" width="860" height="430"></canvas>
+        </div>
+        
+        <div class="text-xs text-gray-400 font-mono text-center mt-3 px-2 bg-black/40 p-2 rounded border border-gray-800">
+            * <strong>MẸO CHƠI ĐÁ VĂNG NỊT:</strong> Cứ mạnh dạn vuốt bóng thật cong, lừa thủ môn bay ngược thì cười vào mặt ổng!
+        </div>
+    </div>
+
+    <!-- UI Cài đặt Câu hỏi -->
+    <div id="settings-overlay">
+        <div class="glass-card settings-content">
+            <h2 class="orb-font text-xl text-cyan-400 mb-3 text-center border-b border-cyan-900 pb-2">KHO ĐẠN DƯỢC (CÂU HỎI)</h2>
+            
+            <div class="bg-black/60 p-4 rounded-lg border border-cyan-800 mb-4 shadow-lg shrink-0">
+                <div class="flex justify-between items-center mb-2">
+                    <h3 id="form-title" class="text-green-400 font-bold uppercase tracking-wider text-sm">Nạp đạn mới</h3>
+                    <button class="text-xs text-gray-400 hover:text-white underline" onclick="resetForm()">[ Làm mới Form ]</button>
+                </div>
+                
+                <input type="text" id="edit-q" class="custom-input mb-3" placeholder="Nhập nội dung câu hỏi tại đây...">
+                
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4">
+                    <div>
+                        <label class="text-xs text-green-400 font-bold mb-1 block">Đáp án CHUẨN KHÔNG CẦN CHỈNH:</label>
+                        <input type="text" id="edit-a-correct" class="custom-input input-correct" placeholder="Đáp án đúng...">
+                    </div>
+                    <div>
+                        <label class="text-xs text-red-400 font-bold mb-1 block">Đáp án BỊP 1:</label>
+                        <input type="text" id="edit-a-w1" class="custom-input input-wrong" placeholder="Gây nhiễu 1...">
+                    </div>
+                    <div>
+                        <label class="text-xs text-red-400 font-bold mb-1 block">Đáp án BỊP 2:</label>
+                        <input type="text" id="edit-a-w2" class="custom-input input-wrong" placeholder="Gây nhiễu 2...">
+                    </div>
+                    <div>
+                        <label class="text-xs text-red-400 font-bold mb-1 block">Đáp án BỊP 3:</label>
+                        <input type="text" id="edit-a-w3" class="custom-input input-wrong" placeholder="Gây nhiễu 3...">
+                    </div>
+                </div>
+                
+                <button class="w-full bg-cyan-600 hover:bg-cyan-500 text-white font-bold py-2 rounded transition-colors" onclick="saveCurrentQuestion()">
+                    LƯU VÀO KHO
+                </button>
+            </div>
+
+            <div class="flex justify-between items-end mb-2 shrink-0">
+                <h3 class="text-cyan-400 font-bold text-sm">Số lượng hiện tại: <span id="q-count-badge" class="bg-cyan-900 text-white px-2 py-0.5 rounded text-xs ml-1">0</span></h3>
+            </div>
+            
+            <div class="flex-1 overflow-y-auto pr-2 bg-black/30 rounded border border-gray-800 p-2" id="q-list-container">
+            </div>
+
+            <div class="flex justify-end gap-3 mt-4 pt-4 border-t border-cyan-900 shrink-0">
+                <button class="btn-main" style="background: #333; color: #fff;" onclick="closeSettings()">QUAY LẠI</button>
+                <button class="btn-main" onclick="applyAndRestart()">LƯU LẠI & BẮT ĐẦU CHƠI</button>
+            </div>
+        </div>
+    </div>
+
+<script>
+    function startGame() {
+        document.getElementById('start-screen').style.display = 'none';
+        document.querySelector('.app-wrap').style.display = 'flex';
+        AudioSys.init();
+        AudioSys.play('correct'); 
+        initGame();
+    }
+
+    const AudioSys = {
+        ctx: null,
+        init() { if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)(); },
+        play(type) {
+            if(!this.ctx || this.ctx.state !== 'running') return;
+            const now = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.connect(gain); gain.connect(this.ctx.destination);
+
+            if(type === 'correct') {
+                osc.type = 'sine'; 
+                osc.frequency.setValueAtTime(1200, now); 
+                osc.frequency.exponentialRampToValueAtTime(2000, now + 0.1);
+                gain.gain.setValueAtTime(0.3, now); 
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+                osc.start(now); osc.stop(now + 0.3);
+            } else if(type === 'wrong') {
+                osc.type = 'sawtooth'; 
+                osc.frequency.setValueAtTime(250, now); 
+                osc.frequency.exponentialRampToValueAtTime(80, now + 0.6);
+                gain.gain.setValueAtTime(0.4, now); 
+                gain.gain.linearRampToValueAtTime(0.01, now + 0.6);
+                osc.start(now); osc.stop(now + 0.6);
+            } else if(type === 'kick') {
+                osc.type = 'triangle'; 
+                osc.frequency.setValueAtTime(200, now); 
+                osc.frequency.exponentialRampToValueAtTime(800, now + 0.2);
+                gain.gain.setValueAtTime(0.5, now); 
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.2);
+                osc.start(now); osc.stop(now + 0.2);
+            } else if(type === 'goal') {
+                const osc2 = this.ctx.createOscillator();
+                osc.type = 'sawtooth'; osc2.type = 'square';
+                osc.frequency.setValueAtTime(300, now); 
+                osc.frequency.linearRampToValueAtTime(350, now + 0.1);
+                osc2.frequency.setValueAtTime(310, now);
+                gain.gain.setValueAtTime(0.4, now); 
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.6);
+                osc2.connect(gain);
+                osc.start(now); osc2.start(now);
+                osc.stop(now + 0.6); osc2.stop(now + 0.6);
+            } else if(type === 'whistle') {
+                osc.type = 'square'; 
+                osc.frequency.setValueAtTime(60, now); 
+                osc.frequency.linearRampToValueAtTime(40, now + 0.4);
+                gain.gain.setValueAtTime(0.5, now); 
+                gain.gain.linearRampToValueAtTime(0.01, now + 0.4);
+                osc.start(now); osc.stop(now + 0.4);
+            }
+        }
+    };
+
+    const memeGoalTexts = ["SIUUUUU!!!", "HẢO HÁN!", "ĐỈNH CHÓP!", "CHÁY QUÁ Á DÙ", "GÀO TO LÊN!"];
+    const memeBlockTexts = ["BRUH!", "CÒN CÁI NỊT!", "BẮT BÀI!", "KHÔNG BÉ ƠI!", "NÓ TÍNH CẢ RỒI!"];
+    const memeMissTexts = ["MÙ MẮT!", "QUÊ EEEEE!", "GÀ KHÔNG LỐI THOÁT", "ẢO THẬT ĐẤY!", "ĐÁ KIỂU GÌ VẬY BA"];
+
+    function getRandomMeme(arr) {
+        return arr[Math.floor(Math.random() * arr.length)];
+    }
+
+    const defaultRawDB = `Đạo hàm của sin(x) là gì? | cos(x) | -sin(x) | -cos(x) | tan(x)
+Trong dao động điều hòa, vận tốc sớm pha hơn li độ một góc bao nhiêu? | π/2 | π | π/4 | 2π
+Công thức tính bước sóng là gì? | λ = v/f | λ = v.f | λ = f/v | λ = v.T^2
+Kim loại nào dẫn điện tốt nhất? | Bạc (Ag) | Đồng (Cu) | Vàng (Au) | Nhôm (Al)
+Thành phần chính của khí biogas là gì? | Metan (CH4) | Cacbon đioxit (CO2) | Hiđro (H2) | Nito (N2)`;
+
+    let db = [];
+    let editDB = []; 
+    let editingIndex = -1;
+
+    function loadDB() {
+        let savedJSON = localStorage.getItem('neonGameDB_v2'); 
+        if (savedJSON) {
+            try { db = JSON.parse(savedJSON); } catch(e) { loadOldFormat(); }
+        } else {
+            loadOldFormat();
+        }
+        if(db.length === 0) {
+            db = [{q: "Vui lòng vào TUỲ CHỈNH ĐỀ THI để thêm câu hỏi nhé ông giáo!", a: ["Đã rõ thưa sếp", "Lỗi", "Ảo", "Ma"], c: 0}];
+        }
+    }
+
+    function loadOldFormat() {
+        let savedText = localStorage.getItem('neonGameDB');
+        let textToParse = savedText ? savedText : defaultRawDB;
+        db = [];
+        const lines = textToParse.trim().split('\n');
+        for (let line of lines) {
+            if(!line.trim()) continue;
+            let parts = line.split('|').map(p => p.trim());
+            if(parts.length >= 2) {
+                db.push({ q: parts[0], a: parts.slice(1), c: 0 });
+            }
+        }
+    }
+
+    function openSettings() {
+        let pass = prompt("Yêu cầu nhập mật khẩu quản trị để chỉnh sửa đề thi:\n(Mật khẩu mặc định là: 14xxxxxx)");
+        if (pass !== "14042008") {
+            alert("❌ Sai mật khẩu! Không thể truy cập khu vực quản lý đề.");
+            return;
+        }
+
+        document.getElementById('settings-overlay').classList.add('show-overlay');
+        editDB = JSON.parse(JSON.stringify(db)); 
+        resetForm();
+        renderQList();
+    }
+
+    function closeSettings() {
+        document.getElementById('settings-overlay').classList.remove('show-overlay');
+    }
+
+    function renderQList() {
+        const container = document.getElementById('q-list-container');
+        document.getElementById('q-count-badge').textContent = editDB.length;
+        container.innerHTML = '';
+        
+        if(editDB.length === 0) {
+            container.innerHTML = `<div class="text-gray-500 text-center py-5 italic text-sm">Trống rỗng như ví của bạn cuối tháng.</div>`;
+            return;
+        }
+
+        editDB.forEach((q, index) => {
+            let wrongAnswers = q.a.slice(1).join(', ');
+            container.innerHTML += `
+                <div class="bg-gray-900/80 p-3 rounded mb-2 flex justify-between items-start border border-gray-700 hover:border-cyan-800 transition-colors">
+                    <div class="flex-1 pr-4">
+                        <div class="font-bold text-cyan-300 text-sm mb-1">#${index + 1}: ${q.q}</div>
+                        <div class="text-xs text-gray-400 leading-relaxed">
+                            <span class="text-green-400 font-semibold">[Chuẩn]: ${q.a[0]}</span> <br>
+                            <span class="text-red-400/80">[Bịp]: ${wrongAnswers}</span>
+                        </div>
+                    </div>
+                    <div class="flex gap-2 shrink-0">
+                        <button onclick="editQuestion(${index})" class="bg-yellow-600/20 text-yellow-400 hover:bg-yellow-600 hover:text-white px-3 py-1 rounded text-xs transition-colors border border-yellow-600/50">Sửa</button>
+                        <button onclick="deleteQuestion(${index})" class="bg-red-600/20 text-red-400 hover:bg-red-600 hover:text-white px-3 py-1 rounded text-xs transition-colors border border-red-600/50">Xóa</button>
+                    </div>
+                </div>
+            `;
+        });
+    }
+
+    function resetForm() {
+        editingIndex = -1;
+        document.getElementById('form-title').textContent = "Nạp đạn mới";
+        document.getElementById('form-title').className = "text-green-400 font-bold uppercase tracking-wider text-sm";
+        ['edit-q', 'edit-a-correct', 'edit-a-w1', 'edit-a-w2', 'edit-a-w3'].forEach(id => document.getElementById(id).value = '');
+    }
+
+    function editQuestion(index) {
+        editingIndex = index;
+        const q = editDB[index];
+        document.getElementById('form-title').textContent = `Đang Mod Câu #${index + 1}`;
+        document.getElementById('form-title').className = "text-yellow-400 font-bold uppercase tracking-wider text-sm";
+        document.getElementById('edit-q').value = q.q;
+        document.getElementById('edit-a-correct').value = q.a[0];
+        document.getElementById('edit-a-w1').value = q.a[1] || '';
+        document.getElementById('edit-a-w2').value = q.a[2] || '';
+        document.getElementById('edit-a-w3').value = q.a[3] || '';
+        document.querySelector('.settings-content').scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function saveCurrentQuestion() {
+        const qText = document.getElementById('edit-q').value.trim();
+        const aCorr = document.getElementById('edit-a-correct').value.trim();
+        const aW1 = document.getElementById('edit-a-w1').value.trim();
+        const aW2 = document.getElementById('edit-a-w2').value.trim();
+        const aW3 = document.getElementById('edit-a-w3').value.trim();
+
+        if(!qText) return alert("❌ Bro quên nhập câu hỏi kìa!");
+        if(!aCorr) return alert("❌ Thiếu đáp án đúng thì chơi sao?");
+        if(!aW1 && !aW2 && !aW3) return alert("❌ Thêm ít nhất 1 đáp án sai để gài bẫy chứ!");
+
+        let answers = [aCorr];
+        if(aW1) answers.push(aW1);
+        if(aW2) answers.push(aW2);
+        if(aW3) answers.push(aW3);
+
+        const newQ = { q: qText, a: answers, c: 0 };
+        if(editingIndex >= 0) editDB[editingIndex] = newQ;
+        else editDB.unshift(newQ);
+
+        resetForm(); renderQList();
+    }
+
+    function deleteQuestion(index) {
+        if(confirm("⚠️ Bay màu câu này luôn nhé?")) {
+            editDB.splice(index, 1);
+            if(editingIndex === index) resetForm();
+            renderQList();
+        }
+    }
+
+    function applyAndRestart() {
+        if(editDB.length === 0) return alert("❌ Phải có ít nhất 1 câu chứ ba!");
+        db = JSON.parse(JSON.stringify(editDB));
+        localStorage.setItem('neonGameDB_v2', JSON.stringify(db)); 
+        closeSettings();
+    }
+
+    let qList = [];
+    let currQ = 0;
+    const MAX_QUERIES = 50; 
+    const WIN_SCORE = 15; // Mốc thắng mới
+    let queriesUsed = 0;
+    let ammo = 0;
+    let score = 0;
+    let isGameOver = false;
+    let quizLocked = false;
+    let animationId = null; 
+
+    const canvas = document.getElementById('footballCanvas');
+    const ctx = canvas.getContext('2d');
+    let width = canvas.width, height = canvas.height;
+    
+    let gameState = 'idle'; 
+    const GOAL = { x: width/2 - 180, y: 80, w: 360, h: 140 }; 
+    let ball = { x: width/2, y: height - 60, z: 0, vx: 0, vy: 0, vz: 0, r: 16, scale: 1 };
+    let gk = { x: width/2, y: GOAL.y + GOAL.h - 25, w: 40, h: 40, drawW: 40, drawH: 40, vx: 0, vy: 0, targetX: width/2, targetY: GOAL.y + GOAL.h - 25, reactionDelay: 0 };
+    
+    let particles = [];
+    let floatingTexts = [];
+    let isDragging = false;
+    let dragStart = {x: 0, y: 0};
+    let dragCurrent = {x: 0, y: 0};
+
+    function initGame() {
+        loadDB(); 
+        qList = [...db].sort(() => Math.random() - 0.5);
+        currQ = 0; queriesUsed = 0; ammo = 1; score = 0; isGameOver = false;
+        
+        document.getElementById('game-over-overlay').classList.remove('show-overlay');
+        resetBall(); updateHUD(); loadQuiz();
+
+        if(animationId) cancelAnimationFrame(animationId); 
+        gameLoop();
+    }
+
+    function resetBall() {
+        ball = { x: width/2, y: height - 60, z: 0, vx: 0, vy: 0, vz: 0, r: 16, scale: 1 };
+        gk.x = width/2; gk.y = GOAL.y + GOAL.h - 25; gk.targetX = width/2; gk.targetY = gk.y; gk.drawW = gk.w; gk.drawH = gk.h; gk.reactionDelay = 0;
+        gameState = 'idle';
+    }
+
+    function loadQuiz() {
+        quizLocked = false;
+        if(currQ >= qList.length) {
+            qList = [...db].sort(() => Math.random() - 0.5);
+            currQ = 0;
+        }
+        
+        document.getElementById('q-counter').textContent = `CÂU HỎI: ${queriesUsed}/${MAX_QUERIES}`;
+        
+        if(queriesUsed >= MAX_QUERIES) {
+            document.getElementById('question').textContent = "HẾT SẠCH CÂU HỎI RỒI CÒN ĐÂU ĐỜI!";
+            document.getElementById('options').innerHTML = '';
+            document.getElementById('quiz-status').textContent = 'KHO TÀNG TRỐNG RỖNG';
+            document.getElementById('quiz-status').className = 'orb-font text-xs text-red-400';
+            return;
+        }
+
+        const d = qList[currQ];
+        document.getElementById('question').textContent = d.q;
+        document.getElementById('quiz-status').textContent = 'CHỌN NHANH ĐI MÁ...';
+        document.getElementById('quiz-status').className = 'orb-font text-xs text-cyan-400 animate-pulse';
+        
+        let optsArr = d.a.map((txt, i) => ({txt, isCorrect: i===d.c})).sort(() => Math.random()-0.5);
+        const optsBox = document.getElementById('options');
+        optsBox.innerHTML = '';
+        
+        optsArr.forEach((opt) => {
+            const b = document.createElement('button');
+            b.className = 'opt font-semibold'; b.textContent = opt.txt;
+            b.onclick = () => {
+                if(quizLocked || isGameOver) return;
+                quizLocked = true; queriesUsed++;
+                document.getElementById('q-counter').textContent = `CÂU HỎI: ${queriesUsed}/${MAX_QUERIES}`;
+                
+                AudioSys.init();
+                const allBtns = document.querySelectorAll('.opt');
+                allBtns.forEach(btn => btn.disabled = true);
+
+                if(opt.isCorrect) {
+                    b.classList.add('correct');
+                    AudioSys.play('correct');
+                    ammo++; updateHUD();
+                    document.getElementById('quiz-status').textContent = 'ĐỈNH CỦA CHÓP! +1 BÓNG!';
+                    document.getElementById('quiz-status').className = 'orb-font text-xs text-green-400 font-bold';
+                } else {
+                    b.classList.add('wrong');
+                    allBtns.forEach(btn => { if(btn.textContent === d.a[d.c]) btn.classList.add('correct'); });
+                    AudioSys.play('wrong');
+                    document.getElementById('quiz-status').textContent = 'QUÁ NON VÀ XANH!';
+                    document.getElementById('quiz-status').className = 'orb-font text-xs text-red-400 font-bold';
+                }
+                
+                setTimeout(() => { currQ++; if(!isGameOver) loadQuiz(); }, 1500);
+            };
+            optsBox.appendChild(b);
+        });
+    }
+
+    function getPointerPos(e) {
+        if (e.touches && e.touches.length > 0) return { x: e.touches[0].clientX, y: e.touches[0].clientY };
+        else if (e.changedTouches && e.changedTouches.length > 0) return { x: e.changedTouches[0].clientX, y: e.changedTouches[0].clientY };
+        return { x: e.clientX, y: e.clientY };
+    }
+
+    function handleInputStart(e) {
+        if(isGameOver || gameState !== 'idle') return;
+        AudioSys.init();
+        if(ammo <= 0) {
+            document.getElementById('ammo-val').parentElement.classList.add('ammo-alert');
+            setTimeout(()=>document.getElementById('ammo-val').parentElement.classList.remove('ammo-alert'), 1000);
+            return;
+        }
+        
+        const pos = getPointerPos(e);
+        const rect = canvas.getBoundingClientRect();
+        let pointerX = (pos.x - rect.left) * (width / rect.width);
+        let pointerY = (pos.y - rect.top) * (height / rect.height);
+        
+        if(Math.hypot(pointerX - ball.x, pointerY - ball.y) < 80) {
+            dragStart = {x: ball.x, y: ball.y};
+            dragCurrent = {x: pointerX, y: pointerY};
+            isDragging = true; gameState = 'aiming';
+        }
+    }
+
+    function handleInputMove(e) {
+        if(!isDragging || gameState !== 'aiming') return;
+        const pos = getPointerPos(e);
+        const rect = canvas.getBoundingClientRect();
+        dragCurrent.x = (pos.x - rect.left) * (width / rect.width);
+        dragCurrent.y = (pos.y - rect.top) * (height / rect.height);
+    }
+
+    function handleInputEnd() {
+        if(!isDragging || gameState !== 'aiming') return;
+        isDragging = false;
+        
+        let dx = dragCurrent.x - dragStart.x;
+        let dy = dragStart.y - dragCurrent.y; 
+        
+        let dist = Math.hypot(dx, dy);
+        let maxPull = 150;
+        if(dist > maxPull) { dx = (dx/dist)*maxPull; dy = (dy/dist)*maxPull; }
+
+        if(dist > 20 && dy > 0) { 
+            ammo--; updateHUD(); 
+            AudioSys.play('kick');
+            
+            ball.vx = dx * 0.12; ball.vy = -dy * 0.12; ball.vz = dist * 0.05; 
+            
+            let framesToGoal = 100 / ball.vz;
+            let ballTargetX = ball.x + (ball.vx * framesToGoal);
+            let ballTargetY = ball.y + (ball.vy * framesToGoal) + (0.5 * 0.2 * framesToGoal * framesToGoal); 
+            
+            // Buff thủ môn: Tăng tỉ lệ đổ người đúng hướng lên 65% (từ 50%)
+            let saveChance = 0.65; 
+            if (Math.random() < saveChance) {
+                gk.targetX = ballTargetX; gk.targetY = ballTargetY;
+            } else {
+                let diveDir = ballTargetX > (GOAL.x + GOAL.w/2) ? -1 : 1; 
+                gk.targetX = GOAL.x + GOAL.w/2 + (diveDir * (GOAL.w * 0.4));
+                gk.targetY = GOAL.y + GOAL.h - 20 - Math.random() * 40; 
+            }
+            
+            gk.reactionDelay = 4; gameState = 'flying';
+            createExplosion(ball.x, ball.y, 'var(--neon-cyan)', 10);
+        } else {
+            gameState = 'idle'; 
+        }
+    }
+
+    canvas.addEventListener('mousedown', handleInputStart);
+    canvas.addEventListener('mousemove', handleInputMove);
+    window.addEventListener('mouseup', handleInputEnd);
+    canvas.addEventListener('touchstart', handleInputStart, { passive: false });
+    canvas.addEventListener('touchmove', handleInputMove, { passive: false });
+    canvas.addEventListener('touchend', handleInputEnd);
+    window.addEventListener('touchend', handleInputEnd);
+
+    function update() {
+        if(isGameOver) return;
+        
+        if (gameState === 'flying' || gameState === 'evaluating') {
+            ball.x += ball.vx; ball.y += ball.vy; ball.z += ball.vz;
+            ball.vy += 0.2; 
+            ball.scale = Math.max(0.3, 1 - (ball.z / 150));
+            
+            if (gk.reactionDelay > 0) gk.reactionDelay--;
+            else {
+                let dx = gk.targetX - gk.x; let dy = gk.targetY - gk.y;
+                // Buff thủ môn: Tốc độ bay người nhanh hơn
+                let maxGkSpeedX = 18.0; let maxGkSpeedY = 12.0; 
+                gk.vx = Math.sign(dx) * Math.min(maxGkSpeedX, Math.abs(dx));
+                gk.vy = Math.sign(dy) * Math.min(maxGkSpeedY, Math.abs(dy));
+                gk.x += gk.vx; gk.y += gk.vy;
+                let stretch = Math.abs(gk.vx) * 4.5; 
+                gk.drawW = gk.w + stretch; gk.drawH = gk.h - (stretch * 0.2); 
+            }
+            
+            gk.x = Math.max(GOAL.x + gk.drawW/2, Math.min(GOAL.x + GOAL.w - gk.drawW/2, gk.x));
+            gk.y = Math.max(GOAL.y + gk.drawH/2, Math.min(GOAL.y + GOAL.h - gk.drawH/2, gk.y));
+
+            if (ball.z >= 100 && gameState === 'flying') {
+                gameState = 'evaluating';
+                evaluateShot();
+            }
+        }
+
+        if(queriesUsed >= MAX_QUERIES && ammo === 0 && gameState === 'idle') {
+            triggerGameOver(false, "ĐÁ GÀ QUÁ ĐÓ BA ƠI!");
+        }
+
+        for(let i=particles.length-1; i>=0; i--) {
+            let p = particles[i]; p.x += p.vx; p.y += p.vy; p.life--;
+            if(p.life<=0) particles.splice(i, 1);
+        }
+        for(let i=floatingTexts.length-1; i>=0; i--) {
+            floatingTexts[i].y -= 0.5; floatingTexts[i].life--;
+            if(floatingTexts[i].life<=0) floatingTexts.splice(i, 1);
+        }
+    }
+
+    function evaluateShot() {
+        let inGoalX = ball.x > GOAL.x && ball.x < (GOAL.x + GOAL.w);
+        let inGoalY = ball.y > GOAL.y && ball.y < (GOAL.y + GOAL.h);
+        
+        if (inGoalX && inGoalY) {
+            let ballR = ball.r * ball.scale;
+            let hitX = Math.abs(ball.x - gk.x) < (gk.drawW/2 + ballR + 15); 
+            let hitY = Math.abs(ball.y - gk.y) < (gk.drawH/2 + ballR + 15);
+            
+            if (hitX && hitY) {
+                AudioSys.play('whistle');
+                floatingTexts.push({x: width/2, y: GOAL.y - 20, txt: getRandomMeme(memeBlockTexts), color: 'var(--neon-red)'});
+                createExplosion(ball.x, ball.y, 'var(--neon-red)', 20);
+                ball.vx = (ball.x - gk.x) * 0.1; ball.vy = -2; ball.vz = -5; 
+            } else {
+                AudioSys.play('goal');
+                score++; updateHUD();
+                floatingTexts.push({x: width/2, y: GOAL.y - 20, txt: getRandomMeme(memeGoalTexts), color: 'var(--neon-yellow)'});
+                createExplosion(ball.x, ball.y, 'var(--neon-yellow)', 30);
+                ball.vx *= 0.2; ball.vy = 2; 
+                
+                if (score >= WIN_SCORE) setTimeout(() => triggerGameOver(true, "NHÀ VÔ ĐỊCH HẢO HÁN!"), 1500);
+            }
+        } else {
+            AudioSys.play('wrong');
+            floatingTexts.push({x: width/2, y: GOAL.y - 20, txt: getRandomMeme(memeMissTexts), color: 'gray'});
+        }
+
+        if (score < WIN_SCORE) setTimeout(resetBall, 1500);
+    }
+
+    function triggerGameOver(isWin, message) {
+        isGameOver = true;
+        const overlay = document.getElementById('game-over-overlay');
+        const title = document.getElementById('result-title');
+        
+        if(isWin) {
+            title.textContent = "CHÚA TỂ BALLER";
+            title.style.color = "var(--neon-yellow)";
+            title.style.textShadow = "0 0 30px var(--neon-yellow)";
+        } else {
+            title.textContent = "BẠI TRẬN";
+            title.style.color = "var(--neon-red)";
+            title.style.textShadow = "0 0 30px var(--neon-red)";
+        }
+
+        document.getElementById('result-desc').textContent = message;
+        document.getElementById('final-score').textContent = `${score}/${WIN_SCORE}`;
+        document.getElementById('final-queries').textContent = queriesUsed;
+        setTimeout(() => { overlay.classList.add('show-overlay'); }, 1000);
+    }
+
+    // Các hàm draw, createExplosion, updateHUD, gameLoop được giữ nguyên logic
+    function draw() {
+        ctx.clearRect(0, 0, width, height);
+
+        ctx.beginPath();
+        ctx.moveTo(0, height); ctx.lineTo(width, height);
+        ctx.lineTo(width * 0.7, GOAL.y + GOAL.h); ctx.lineTo(width * 0.3, GOAL.y + GOAL.h);
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(0, 242, 254, 0.05)'; ctx.fill();
+        ctx.strokeStyle = 'rgba(0, 242, 254, 0.3)'; ctx.lineWidth = 2; ctx.stroke();
+        
+        ctx.beginPath(); ctx.arc(width/2, height - 60, 5, 0, Math.PI*2);
+        ctx.fillStyle = '#fff'; ctx.fill();
+
+        ctx.beginPath(); ctx.rect(GOAL.x, GOAL.y, GOAL.w, GOAL.h);
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = 5; ctx.stroke();
+        
+        ctx.beginPath();
+        for(let i=0; i<=GOAL.w; i+=30) { ctx.moveTo(GOAL.x + i, GOAL.y); ctx.lineTo(GOAL.x + i, GOAL.y + GOAL.h); }
+        for(let i=0; i<=GOAL.h; i+=30) { ctx.moveTo(GOAL.x, GOAL.y + i); ctx.lineTo(GOAL.x + GOAL.w, GOAL.y + i); }
+        ctx.strokeStyle = 'rgba(255,255,255,0.2)'; ctx.lineWidth = 1; ctx.stroke();
+
+        ctx.shadowBlur = 15; ctx.shadowColor = 'var(--neon-red)';
+        ctx.fillStyle = 'rgba(255, 51, 51, 0.8)';
+        ctx.beginPath();
+        ctx.roundRect(gk.x - gk.drawW/2, gk.y - gk.drawH/2, gk.drawW, gk.drawH, 8);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        
+        ctx.fillStyle = '#fff';
+        let eyeOffset = 12 * (gk.drawW / gk.w);
+        ctx.fillRect(gk.x - eyeOffset, gk.y - 12, 8, 4);
+        ctx.fillRect(gk.x + (eyeOffset - 8), gk.y - 12, 8, 4);
+
+        if (gameState === 'aiming' && isDragging) {
+            let dx = dragCurrent.x - dragStart.x; let dy = dragStart.y - dragCurrent.y;
+            let dist = Math.hypot(dx, dy);
+            if(dist > 150) { dx = (dx/dist)*150; dy = (dy/dist)*150; }
+
+            ctx.beginPath(); ctx.moveTo(dragStart.x, dragStart.y); ctx.lineTo(dragCurrent.x, dragCurrent.y);
+            ctx.strokeStyle = 'rgba(255,255,255,0.3)'; ctx.setLineDash([5, 5]); ctx.lineWidth=2; ctx.stroke(); ctx.setLineDash([]);
+
+            let simVx = dx * 0.12; let simVy = -dy * 0.12; let simVz = dist * 0.05;
+
+            if(simVz > 0 && dy > 0) {
+                let framesToGoal = 100 / simVz; 
+                let targetX = ball.x + (simVx * framesToGoal);
+                let targetY = ball.y + (simVy * framesToGoal) + (0.5 * 0.2 * framesToGoal * framesToGoal); 
+                let isInsideGoal = targetX > GOAL.x && targetX < (GOAL.x + GOAL.w) && targetY > GOAL.y && targetY < (GOAL.y + GOAL.h);
+
+                ctx.beginPath(); ctx.arc(targetX, targetY, 12, 0, Math.PI*2);
+                ctx.fillStyle = isInsideGoal ? 'rgba(57, 255, 20, 0.7)' : 'rgba(255, 51, 51, 0.7)'; ctx.fill();
+                ctx.lineWidth = 2; ctx.strokeStyle = '#fff'; ctx.stroke();
+                
+                ctx.beginPath(); ctx.moveTo(ball.x, ball.y); ctx.lineTo(targetX, targetY);
+                ctx.strokeStyle = isInsideGoal ? 'rgba(57, 255, 20, 0.3)' : 'rgba(255, 51, 51, 0.3)';
+                ctx.setLineDash([3, 3]); ctx.stroke(); ctx.setLineDash([]);
+            }
+        }
+
+        ctx.shadowBlur = 10; ctx.shadowColor = 'var(--neon-cyan)';
+        ctx.beginPath(); ctx.arc(ball.x, ball.y, ball.r * ball.scale, 0, Math.PI*2);
+        ctx.fillStyle = '#fff'; ctx.fill();
+        ctx.beginPath(); ctx.arc(ball.x, ball.y, (ball.r-5) * ball.scale, 0, Math.PI*2);
+        ctx.fillStyle = 'var(--neon-cyan)'; ctx.fill();
+        ctx.shadowBlur = 0;
+
+        particles.forEach(p => {
+            ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI*2);
+            ctx.fillStyle = p.color; ctx.globalAlpha = Math.max(0, p.life/30); ctx.fill(); ctx.globalAlpha = 1;
+        });
+
+        // Font lúc sút bóng được chuyển sang font tiêu đề mới để tránh lỗi
+        ctx.font = 'bold 36px Montserrat'; ctx.textAlign = 'center';
+        floatingTexts.forEach(ft => {
+            ctx.fillStyle = ft.color; ctx.shadowBlur = 10; ctx.shadowColor= ft.color;
+            ctx.globalAlpha = Math.max(0, ft.life/60); 
+            ctx.fillText(ft.txt, ft.x, ft.y); 
+            ctx.globalAlpha = 1; ctx.shadowBlur = 0;
+        });
+    }
+
+    function createExplosion(x, y, color, amount) {
+        for(let i=0; i<amount; i++) {
+            let angle = Math.random()*Math.PI*2; let spd = Math.random()*5;
+            particles.push({x:x, y:y, vx:Math.cos(angle)*spd, vy:Math.sin(angle)*spd, r:Math.random()*4+2, life:30, color:color});
+        }
+    }
+    
+    function updateHUD() {
+        document.getElementById('ammo-val').textContent = ammo;
+        document.getElementById('score-val').textContent = score;
+    }
+    
+    function gameLoop() {
+        update(); draw();
+        animationId = requestAnimationFrame(gameLoop);
+    }
+
+    loadDB();
+</script>
+</body>
+</html>
